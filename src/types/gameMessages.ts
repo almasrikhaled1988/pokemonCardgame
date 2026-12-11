@@ -62,12 +62,12 @@ export interface WaitTurnMessage {
 
 export interface DeckPhaseMessage {
   type: 'DECK_PHASE'
-  payload: { hostElement: ElementType }
+  payload: { hostElement: ElementType | '' } | {phase:'deckBuilding'}
 }
 
 export interface HostReadyMessage {
   type: 'HOST_READY'
-  payload: Record<string, never>
+  payload: {element: ElementType}
 }
 
 export interface LogEntryMessage {
@@ -77,7 +77,7 @@ export interface LogEntryMessage {
 
 export interface VfxTriggerMessage {
   type: 'VFX_TRIGGER'
-  payload: { type: string; target: string; timestamp: number }
+  payload: { type: ElementType | 'neutral'; target: 'player1' | 'player2'; timestamp: number; damage?: number }
 }
 
 export interface ErrorMessage {

@@ -9,7 +9,7 @@
       <div class="tooltip-header">
         <span class="name">{{ uiStore.hoveredCard.name }}</span>
         <span v-if="uiStore.hoveredCard.hp" class="hp">
-          {{ uiStore.hoveredCard.currentHp }}/{{ uiStore.hoveredCard.hp }} HP
+          {{ uiStore.hoveredCard.currentHp ?? uiStore.hoveredCard.hp }}/{{ uiStore.hoveredCard.hp }} HP
         </span>
       </div>
 

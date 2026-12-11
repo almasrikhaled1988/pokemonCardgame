@@ -124,8 +124,11 @@ const POKEMON_IDS: Record<string, number> = {
 /**
  * Get the official artwork URL for a Pokemon
  * Uses the PokeAPI's raw GitHub sprites repository
+ * - Regular: official artwork
+ * - V cards: dream world SVG style
+ * - VMAX cards: Pokémon Home 3D renders
  */
-export function getPokemonImageUrl(name: string): string {
+export function getPokemonImageUrl(name: string, stage?: string): string {
     const normalizedName = normalizePokemonName(name)
     const pokemonId = POKEMON_IDS[normalizedName]
 
@@ -134,7 +137,17 @@ export function getPokemonImageUrl(name: string): string {
         return ''
     }
 
-    // Official artwork (higher quality, larger images)
+    // V cards: dream world art style
+    if (stage === 'V' || name.endsWith(' V')) {
+        return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/dream-world/${pokemonId}.svg`
+    }
+
+    // VMAX cards: Pokémon Home 3D renders
+    if (stage === 'VMAX' || name.includes(' VMAX')) {
+        return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/home/${pokemonId}.png`
+    }
+
+    // Regular: official artwork
     return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${pokemonId}.png`
 }
 

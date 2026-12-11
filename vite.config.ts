@@ -10,7 +10,7 @@ export default defineConfig({
   plugins: [
     vue(),
     vueJsx(),
-    vueDevTools(),
+    process.env.VUE_DEVTOOLS === 'true' && vueDevTools(),
   ],
   server: {
     port: 5175,

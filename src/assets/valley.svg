@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1000" preserveAspectRatio="xMidYMax slice">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#65c6ff"/><stop offset=".58" stop-color="#d8fbff"/></linearGradient>
+ <linearGradient id="hill" x2="0" y2="1"><stop stop-color="#bef47c"/><stop offset="1" stop-color="#5ccc76"/></linearGradient>
+ <g id="tree"><path stroke="#996144" stroke-width="14" d="M0 0v-87"/><path fill="#209e76" d="M-45-57Q0-265 45-57Q55-10 0-22Q-55-10-45-57"/><path fill="#4dcc74" d="M-45-57Q0-265 34-88Q5-35-45-57"/><path fill="#99ed73" d="M-29-111Q4-195 15-133Z"/></g>
+ <path id="cloud" fill="white" d="M0 0q-17-44 37-45q30-88 96-20q57-12 63 36q44-4 44 29Z"/>
+ <g id="flower"><path stroke="#228c69" stroke-width="5" d="M0 0v22"/><path stroke="white" stroke-linecap="round" stroke-width="11" d="M0-9V9M-9 0H9"/><circle fill="#ffb331" r="6"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h1200v1000H0z"/>
+<circle cx="722" cy="152" r="93" fill="#ffffff38"/><circle cx="722" cy="152" r="72" fill="#fff5a8"/>
+<g opacity=".9"><use href="#cloud" x="235" y="185"/><use href="#cloud" x="726" y="234"/><use href="#cloud" transform="translate(375 335) scale(.6)"/><use href="#cloud" transform="translate(855 82) scale(.5)"/><use href="#cloud" x="26" y="340"/></g>
+<path fill="#86c8dd" d="M0 650L202 305l82 119 92-104 206 272 154-179 107 104 172-241 185 265v200H0"/>
+<path fill="#edfcff" d="M324 379l52-59 70 92-49-25-22 18-21-38ZM947 371l68-95 76 109-66-34-21 26-18-28Z"/>
+<path fill="#4ab99a" d="M0 446Q259 354 628 636Q910 370 1200 436V870H0"/>
+<path fill="url(#hill)" d="M0 475Q287 487 642 683Q911 483 1200 545V1000H0"/>
+<path fill="#ffe5a0" d="M593 644Q838 695 631 758T742 1000H441Q316 824 587 744T593 644"/>
+<g><use href="#tree" x="329" y="627"/><use href="#tree" transform="translate(399 650) scale(.69)"/><use href="#tree" x="867" y="628"/><use href="#tree" transform="translate(795 648) scale(.63)"/><use href="#tree" transform="translate(194 749) scale(1.7)"/><use href="#tree" transform="translate(1010 732) scale(1.6)"/></g>
+<path fill="#32b877" d="M0 710Q240 594 436 903Q480 855 540 1000H0M1200 711Q940 648 818 872Q735 840 679 1000H1200"/>
+<path fill="#238e70" d="M0 893Q340 758 476 1000H0M1200 802Q881 784 732 1000H1200"/>
+<use href="#flower" x="411" y="904"/><use href="#flower" x="455" y="938"/><use href="#flower" x="773" y="923"/><use href="#flower" x="872" y="812"/><use href="#flower" x="335" y="779"/><use href="#flower" x="989" y="946"/>
+</svg>

@@ -1,357 +1,208 @@
 <template>
-  <div id="app">
-    <div class="game-container">
-      <!-- Element Selection Screen -->
-      <div v-if="gameStore.gamePhase === 'setup'" class="setup-screen cozy">
-        <div class="setup-card">
-          <!-- Header -->
-          <div class="setup-header">
-            <div class="setup-title-row">
-              <span class="setup-emoji">🎴</span>
-              <h1 class="setup-title">Pokémon Card Game</h1>
-            </div>
-            <p class="setup-tagline">Pick a mode and an element to start</p>
-          </div>
-
-          <!-- Resume game banner -->
-          <div v-if="hasSave" class="resume-banner">
-            <span class="rb-icon">💾</span>
-            <span class="rb-text">You have a game in progress.</span>
-            <button class="rb-btn" @click="resumeGame">Resume</button>
-            <button class="rb-discard" @click="discardSave" title="Discard save">✕</button>
-          </div>
-
-          <!-- Mode tabs -->
-          <div class="mode-tabs">
-            <button
-              class="mode-tab"
-              :class="{ active: gameStore.gameMode === 'single' }"
-              @click="handleSetMode('single')"
-            >
-              <span class="mt-icon">🤖</span>
-              <span class="mt-label">vs Bot</span>
-              <span class="mt-sub">Solo play</span>
-            </button>
-            <button
-              class="mode-tab"
-              :class="{ active: gameStore.gameMode === 'local' }"
-              @click="handleSetMode('local')"
-            >
-              <span class="mt-icon">👥</span>
-              <span class="mt-label">Local 2P</span>
-              <span class="mt-sub">Same device</span>
-            </button>
-            <button
-              class="mode-tab online-tab"
-              :class="{ active: gameStore.gameMode === 'online' }"
-              @click="handleOnlineMode"
-            >
-              <span class="mt-icon">📡</span>
-              <span class="mt-label">Online</span>
-              <span class="mt-sub">Multiplayer</span>
-            </button>
-          </div>
-
-          <!-- Element selection for local/single -->
-          <template v-if="gameStore.gameMode !== 'online'">
-            <div class="element-section">
-              <!-- Player 1 -->
-              <div class="element-panel" :class="{ chosen: player1Element }" v-if="gameStore.gameMode === 'single' || localSelectionStep === 1 || (localSelectionStep === 2 && player1Element)">
-                <div class="ep-header">
-                  <span class="ep-tag">P1</span>
-                  <span class="ep-name">Player 1</span>
-                  <span v-if="player1Element" class="ep-chosen-mini">{{ getElementEmoji(player1Element) }}</span>
-                </div>
-                <!-- Show grid only if single mode OR it's player 1's turn to pick -->
-                <div class="element-grid" v-if="gameStore.gameMode === 'single' || localSelectionStep === 1">
-                  <button
-                    v-for="element in elements"
-                    :key="element"
-                    class="element-card"
-                    :class="[element, { selected: player1Element === element }]"
-                    @click="selectElement(1, element)"
-                  >
-                    <span class="ec-icon">{{ getElementEmoji(element) }}</span>
-                    <span class="ec-label">{{ t(`elements.${element}`) }}</span>
-                  </button>
-                </div>
-                <!-- When it's P2's turn, show chosen as hidden -->
-                <div v-if="gameStore.gameMode === 'local' && localSelectionStep === 2" class="element-hidden-badge">
-                  <span>🔒 Element chosen</span>
-                </div>
-              </div>
-
-              <!-- VS Badge -->
-              <div class="vs-badge-cozy">VS</div>
-
-              <!-- Player 2 / Bot -->
-              <div class="element-panel" :class="{ chosen: player2Element, bot: gameStore.gameMode === 'single' }" v-if="gameStore.gameMode === 'single' || localSelectionStep === 2 || (localSelectionStep === 1 && false)">
-                <div class="ep-header">
-                  <span class="ep-tag" :class="{ bot: gameStore.gameMode === 'single' }">
-                    {{ gameStore.gameMode === 'single' ? 'AI' : 'P2' }}
-                  </span>
-                  <span class="ep-name">{{ gameStore.gameMode === 'single' ? 'Bot' : 'Player 2' }}</span>
-                  <span v-if="player2Element" class="ep-chosen-mini">{{ getElementEmoji(player2Element) }}</span>
-                </div>
-                <div class="element-grid" v-if="gameStore.gameMode === 'single' || localSelectionStep === 2">
-                  <button
-                    v-for="element in elements"
-                    :key="element"
-                    class="element-card"
-                    :class="[element, { selected: player2Element === element }]"
-                    @click="selectElement(2, element)"
-                  >
-                    <span class="ec-icon">{{ getElementEmoji(element) }}</span>
-                    <span class="ec-label">{{ t(`elements.${element}`) }}</span>
-                  </button>
-                </div>
-                <div v-if="gameStore.gameMode === 'single'" class="bot-hint-cozy">
-                  💡 The bot will battle with this element
-                </div>
-
-                <!-- Bot difficulty picker (single-player only) -->
-                <div v-if="gameStore.gameMode === 'single'" class="difficulty-picker">
-                  <span class="dp-label">Difficulty</span>
-                  <div class="dp-pills">
-                    <button
-                      v-for="diff in difficulties"
-                      :key="diff.value"
-                      class="dp-pill"
-                      :class="[diff.value, { active: gameStore.botDifficulty === diff.value }]"
-                      @click="setDifficulty(diff.value)"
-                    >
-                      <span class="dp-icon">{{ diff.icon }}</span>
-                      <span>{{ diff.label }}</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Pass device prompt for local 2P -->
-            <div v-if="gameStore.gameMode === 'local' && localSelectionStep === 1 && player1Element" class="pass-device-prompt">
-              <p>✅ Player 1 has chosen their element.</p>
-              <button class="btn btn-primary pass-device-btn" @click="advanceToPlayer2Selection">
-                👋 Pass to Player 2 →
-              </button>
-            </div>
-
-            <button
-              class="start-btn-cozy"
-              :disabled="!player1Element || !player2Element"
-              @click="goToDeckBuilding"
-              v-if="gameStore.gameMode === 'single' || (gameStore.gameMode === 'local' && localSelectionStep === 2)"
-            >
-              <span v-if="player1Element && player2Element">Next: Build Decks →</span>
-              <span v-else>Pick elements for both players</span>
-            </button>
-          </template>
-
-          <!-- Element selection for ONLINE -->
-          <template v-if="gameStore.gameMode === 'online'">
-            <div class="element-section">
-              <div class="element-panel" :class="{ chosen: myOnlineElement }">
-                <div class="ep-header">
-                  <span class="ep-tag">{{ isHost ? '🏠' : '🔗' }}</span>
-                  <span class="ep-name">{{ isHost ? 'You (Host)' : 'You (Guest)' }}</span>
-                  <span v-if="myOnlineElement" class="ep-chosen-mini">{{ getElementEmoji(myOnlineElement) }}</span>
-                </div>
-                <div class="element-grid">
-                  <button
-                    v-for="element in elements"
-                    :key="element"
-                    class="element-card"
-                    :class="[element, { selected: myOnlineElement === element }]"
-                    @click="selectOnlineElement(element)"
-                  >
-                    <span class="ec-icon">{{ getElementEmoji(element) }}</span>
-                    <span class="ec-label">{{ t(`elements.${element}`) }}</span>
-                  </button>
-                </div>
-              </div>
-
-              <div class="vs-badge-cozy">VS</div>
-
-              <div class="element-panel waiting" :class="{ chosen: opponentOnlineElement }">
-                <div class="ep-header">
-                  <span class="ep-tag">👤</span>
-                  <span class="ep-name">Opponent</span>
-                </div>
-                <!-- Don't reveal WHICH element the opponent picked — only that they're ready -->
-                <div v-if="opponentOnlineElement" class="opp-chosen">
-                  <span class="opp-chosen-emoji">🎴</span>
-                  <span class="opp-chosen-label">Element chosen</span>
-                  <span class="opp-chosen-ready">✅ Ready</span>
-                </div>
-                <div v-else class="opp-waiting">
-                  <div class="wait-spinner-small"></div>
-                  <span>Waiting for opponent...</span>
-                </div>
-              </div>
-            </div>
-
-            <button
-              class="start-btn-cozy"
-              :disabled="!myOnlineElement || !opponentOnlineElement"
-              @click="goToDeckBuilding"
-            >
-              <span v-if="myOnlineElement && opponentOnlineElement">Next: Build Decks →</span>
-              <span v-else-if="!myOnlineElement">Pick your element</span>
-              <span v-else>Waiting for opponent...</span>
-            </button>
-          </template>
+  <div class="game-container">
+    <main v-if="gameStore.gamePhase === 'setup'" class="screen">
+      <section v-if="!choosing && !isOnline" class="home">
+        <select class="language" v-model="locale" :aria-label="t('language')">
+          <option value="en">English</option>
+          <option value="de">Deutsch</option>
+          <option value="ar">العربية</option>
+        </select>
+        <button class="sound" @click="toggleMute" :aria-label="t(isMuted ? 'unmute' : 'mute')">
+          <AdventureIcon :name="isMuted ? 'mute' : 'sound'" />
+        </button>
+        <div class="brand">
+          <AdventureIcon name="cards" />
+          <h1>{{ t('title') }}</h1>
         </div>
-      </div>
+        <div v-if="hasSave" class="resume">
+          <button @click="resumeGame">▶ {{ t('resume') }}</button>
+          <button @click="discardSave" :aria-label="t('discard')">×</button>
+        </div>
+        <button
+          v-for="mode in modes"
+          :key="mode"
+          class="mode-tab"
+          :class="mode"
+          @click="mode === 'online' ? handleOnlineMode() : handleSetMode(mode)"
+        >
+          <AdventureIcon :name="mode" /><span
+            >{{ t(mode) }}<small>{{ t(mode + 'Hint') }}</small></span
+          ><b>›</b>
+        </button>
+      </section>
+      <section v-else class="panel picker">
+        <AdventureSteps :step="0" />
+        <h1>{{ t('chooseElement') }}</h1>
+        <strong>{{
+          isOnline
+            ? t('online')
+            : gameStore.gameMode === 'single'
+              ? localSelectionStep === 1
+                ? t('you')
+                : t('bot')
+              : t('player' + localSelectionStep)
+        }}</strong>
+        <div class="element-grid">
+          <button
+            v-for="element in elements"
+            :key="element"
+            class="element-card"
+            :class="[element, { selected: picked === element }]"
+            :aria-pressed="picked === element"
+            @click="isOnline ? selectOnlineElement(element) : selectElement(localSelectionStep, element)"
+          >
+            <AdventureIcon :name="element" />{{ t('elements.' + element)
+            }}<span v-if="picked === element">✓</span>
+          </button>
+        </div>
+        <div v-if="gameStore.gameMode === 'single' && localSelectionStep === 2" class="difficulty">
+          <button
+            v-for="level in difficulties"
+            :key="level"
+            :aria-pressed="gameStore.botDifficulty === level"
+            @click="setDifficulty(level)"
+          >
+            {{ t(level) }}
+          </button>
+        </div>
+        <button
+          v-if="!isOnline && localSelectionStep === 1"
+          class="primary nextpick"
+          :disabled="!picked"
+          @click="advanceToPlayer2Selection"
+        >
+          {{ t(gameStore.gameMode === 'single' ? 'botPick' : 'pass') }} →
+        </button>
+        <button
+          v-else
+          class="start-btn-cozy"
+          :disabled="!picked || (isOnline && !opponentOnlineElement)"
+          @click="goToDeckBuilding"
+        >
+          {{ t(isOnline && picked && !opponentOnlineElement ? 'waiting' : 'build') }}
+        </button>
+        <button v-if="!isOnline" @click="back">{{ t('back') }}</button>
+      </section>
+    </main>
+    <!-- Multiplayer Lobby -->
+    <div v-else-if="gameStore.gamePhase === 'lobby'" class="lobby-view">
+      <MultiplayerLobby @proceed="handleLobbyProceed" @back="handleLobbyBack" />
+    </div>
 
-      <!-- Multiplayer Lobby -->
-      <div v-else-if="gameStore.gamePhase === 'lobby'" class="lobby-view">
-        <MultiplayerLobby
-          @proceed="handleLobbyProceed"
-          @back="handleLobbyBack"
+    <!-- Deck Building Phase -->
+    <div v-else-if="gameStore.gamePhase === 'deckBuilding'" class="deck-building-view">
+      <!-- Online mode: only build your own deck -->
+      <template v-if="isOnline">
+        <DeckEditor
+          v-if="!myDeckConfirmed"
+          :player-num="isHost ? 1 : 2"
+          :player-label="t('you')"
+          :element="isHost ? player1Element! : player2Element!"
+          @confirm="handleOnlineDeckConfirm"
         />
-      </div>
-
-      <!-- Deck Building Phase -->
-      <div v-else-if="gameStore.gamePhase === 'deckBuilding'" class="deck-building-view">
-        <!-- Online mode: only build your own deck -->
-        <template v-if="isOnline">
+        <div v-if="myDeckConfirmed" class="waiting-for-opponent">
+          <div class="wait-spinner"></div>
+          <span>{{ t('waiting') }}</span>
+        </div>
+      </template>
+      <!-- Local / Single -->
+      <template v-else>
+        <div v-if="buildingStep === 1">
           <DeckEditor
-            v-if="!myDeckConfirmed"
-            :player-num="isHost ? 1 : 2"
-            :player-label="isHost ? 'Your Deck (Host)' : 'Your Deck'"
-            :element="isHost ? player1Element! : player2Element!"
-            @confirm="handleOnlineDeckConfirm"
+            :player-num="1"
+            :player-label="t('player1')"
+            :element="player1Element!"
+            @confirm="handleDeckConfirm(1, $event)"
           />
-          <div v-if="myDeckConfirmed" class="waiting-for-opponent">
-            <div class="wait-spinner"></div>
-            <span>Waiting for opponent to finish building...</span>
-            <span class="wait-hint">Game will start automatically once both players are ready</span>
-          </div>
-        </template>
-        <!-- Local / Single -->
-        <template v-else>
-          <div v-if="buildingStep === 1">
-            <DeckEditor
-              :player-num="1"
-              player-label="Player 1"
-              :element="player1Element!"
-              @confirm="handleDeckConfirm(1, $event)"
-            />
-          </div>
-          <div v-else-if="buildingStep === 2">
-            <DeckEditor
-              :player-num="2"
-              player-label="Player 2"
-              :element="player2Element!"
-              @confirm="handleDeckConfirm(2, $event)"
-            />
-          </div>
-        </template>
+        </div>
+        <div v-else-if="buildingStep === 2">
+          <DeckEditor
+            :player-num="2"
+            :player-label="t('player2')"
+            :element="player2Element!"
+            @confirm="handleDeckConfirm(2, $event)"
+          />
+        </div>
+      </template>
+    </div>
+
+    <!-- Game Board -->
+    <div v-else-if="gameStore.gamePhase === 'playing' || replay" class="game-view">
+      <!-- Mulligan banner -->
+      <div v-if="replay ? replay.mulligan : canShowMulligan" :inert="!!replay" class="mulligan-banner">
+        <span class="mb-icon">🔄</span>
+        <span class="mb-text">
+          <strong>{{ t('noBasic') }}</strong>
+        </span>
+        <button class="mb-btn" @click="handleMulligan">{{ t('redraw') }}</button>
       </div>
 
-      <!-- Game Board -->
-      <div v-else-if="gameStore.gamePhase === 'playing'" class="game-view">
-        <!-- Mulligan banner -->
-        <div v-if="canShowMulligan" class="mulligan-banner">
-          <span class="mb-icon">🔄</span>
-          <span class="mb-text">
-            <strong>Mulligan available!</strong>
-            No basic Pokémon in hand — redraw 5 cards?
-          </span>
-          <button class="mb-btn" @click="handleMulligan">Redraw</button>
-        </div>
+      <!-- Active Player's Full Board -->
+      <ActivePlayerBoard
+        :player="replay?.player ?? displayMyPlayer"
+        :effect="replay?.effect"
+        :pending-evolution="gameStore.pendingEvolution"
+        :opponent="replay?.opponent ?? displayOpponent"
+        :turn-number="replay?.turn ?? gameStore.turnNumber"
+        :waiting="replay?.waiting ?? (isBotThinking || !isMyTurn)"
+        :muted="isMuted"
+        @mute="toggleMute"
+        @play-card="handlePlayCard"
+        @attack="handleAttack"
+        @evolve="handleEvolution"
+        @cancel-evolution="handleCancelEvolution"
+        @end-turn="handleEndTurn"
+      />
+    </div>
 
-        <!-- Connection status (online only) -->
-        <div v-if="isOnline" class="connection-bar">
-          <span class="conn-dot" :class="mpStore.connectionStatus"></span>
-          <span class="conn-label">{{ isMyTurn ? '⚔️ Your Turn' : '⏳ Opponent\'s Turn' }}</span>
-        </div>
-
-        <!-- Bot Thinking Overlay -->
-        <div v-if="gameStore.currentTurn === 2 && gameStore.player2.isBot" class="bot-thinking-overlay">
-          <div class="thinking-content">
-            <span class="thinking-dot"></span>
-            <span class="thinking-dot"></span>
-            <span class="thinking-dot"></span>
-            <span class="thinking-text">Bot is thinking...</span>
+    <!-- Game Over Screen -->
+    <div v-else class="screen">
+      <section class="panel results pop">
+        <div v-if="!lost" class="confetti"><i v-for="n in 25" :key="n" :style="{ '--n': n }" /></div>
+        <AdventureIcon :name="lost ? 'single' : 'cup'" />
+        <h1>{{ t(lost ? 'effort' : gameStore.gameMode === 'local' ? 'gameOver' : 'victory') }}</h1>
+        <div class="final-score">
+          <div v-for="player in [gameStore.player1, gameStore.player2]" :key="player.id">
+            <b>{{ player.name }}</b>
+            <p>
+              {{ '★'.repeat(Math.min(3, player.score)) }}{{ '☆'.repeat(Math.max(0, 3 - player.score)) }}
+              {{ player.score }}
+            </p>
           </div>
         </div>
-
-        <!-- Opponent Turn Overlay (online) -->
-        <div v-if="isOnline && !isMyTurn" class="opponent-turn-overlay">
-          <div class="thinking-content">
-            <span class="thinking-dot"></span>
-            <span class="thinking-dot"></span>
-            <span class="thinking-dot"></span>
-            <span class="thinking-text">Opponent is playing...</span>
-          </div>
-        </div>
-
-        <!-- Active Player's Full Board -->
-        <ActivePlayerBoard
-          :deck="displayMyPlayer.deck"
-          :hand="displayMyPlayer.hand"
-          :active="displayMyPlayer.active"
-          :bank="displayMyPlayer.bank"
-          :energy-zone="displayMyPlayer.energyZone"
-          :discard-pile="displayMyPlayer.discardPile"
-          :prize-cards="displayMyPlayer.prizeCards"
-          :pending-evolution="gameStore.pendingEvolution"
-          :name="displayMyPlayer.name"
-          :score="displayMyPlayer.score"
-          :player-id="displayMyPlayer.id"
-          :player-element="displayMyPlayer.element"
-          :opponent="displayOpponent"
-          :active-vfx="gameStore.activeVfx"
-          :turn-number="gameStore.turnNumber"
-          :is-bot-turn="isBotThinking"
-          :logs="gameStore.logs"
-          @play-card="handlePlayCard"
-          @attack="handleAttack"
-          @evolve="handleEvolution"
-          @cancel-evolution="handleCancelEvolution"
-          @end-turn="handleEndTurn"
-        />
-      </div>
-
-      <!-- Game Over Screen -->
-      <div v-else class="game-over-screen">
-        <h1>🏆 {{ t('gameOver') }}</h1>
         <p class="winner-text">{{ t('wins', { winner }) }}</p>
 
         <!-- Online mode: rematch flow -->
         <template v-if="isOnline && mpStore.isOnline">
           <div v-if="mpStore.rematchPending" class="rematch-section">
-            <p class="rematch-info">🎮 Opponent wants a rematch!</p>
-            <button class="btn btn-primary" @click="handleAcceptRematch">✅ Accept Rematch</button>
-            <button class="btn btn-secondary" @click="resetGame">🚪 Leave</button>
+            <p class="rematch-info">{{ t('invite') }}</p>
+            <button class="btn btn-primary" @click="handleAcceptRematch">{{ t('rematch') }}</button>
+            <button class="btn btn-secondary" @click="resetGame">{{ t('leave') }}</button>
           </div>
           <div v-else-if="mpStore.rematchRequested" class="rematch-section">
             <div class="waiting-indicator">
               <div class="wait-spinner"></div>
-              <span>Waiting for opponent to accept...</span>
+              <span>{{ t('waiting') }}</span>
             </div>
-            <button class="btn btn-secondary" @click="resetGame">🚪 Leave</button>
+            <button class="btn btn-secondary" @click="resetGame">{{ t('leave') }}</button>
           </div>
           <div v-else class="rematch-section">
-            <button class="btn btn-primary" @click="handleRequestRematch">🔄 Rematch</button>
-            <button class="btn btn-secondary" @click="resetGame">🚪 Leave</button>
+            <button class="btn btn-primary" @click="handleRequestRematch">{{ t('rematch') }}</button>
+            <button class="btn btn-secondary" @click="resetGame">{{ t('leave') }}</button>
           </div>
         </template>
 
         <!-- Local/single mode: simple play again -->
         <template v-else>
-          <button class="btn btn-primary" @click="resetGame">{{ t('playAgain') }}</button>
+          <button class="btn btn-primary" @click="resetGame">
+            {{ t(lost ? 'retry' : 'playAgain') }}
+          </button>
         </template>
-      </div>
+      </section>
     </div>
     <CardTooltip />
-    <button class="mute-btn" @click="toggleMute" title="Toggle Sound">
-      {{ isMuted ? '🔇' : '🔊' }}
-    </button>
   </div>
 </template>
-
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -363,11 +214,13 @@ import ActivePlayerBoard from './components/ActivePlayerBoard.vue'
 import DeckEditor from './components/DeckEditor.vue'
 import CardTooltip from './components/CardTooltip.vue'
 import MultiplayerLobby from './components/MultiplayerLobby.vue'
-import type { ElementType, Card } from './types'
-import { getElementEmoji } from './utils/gameUtils'
+import type { ElementType, Card, Player } from './types'
+import AdventureIcon from './components/AdventureIcon.vue'
+import AdventureSteps from './components/AdventureSteps.vue'
+import { IMPACT_MS } from './services/battleTiming'
 import { soundService } from './services/soundService'
 
-const { t } = useI18n()
+const { t, locale } = useI18n({ useScope: 'global' })
 const gameStore = useGameStore()
 const mpStore = useMultiplayerStore()
 const isMuted = ref(soundService.isMuted())
@@ -385,11 +238,25 @@ const localSelectionStep = ref(1) // For local 2P: 1 = P1 picks, 2 = P2 picks
 
 const elements: ElementType[] = ['fire', 'water', 'grass', 'electric', 'psychic', 'fighting']
 
-const difficulties = [
-  { value: 'easy' as const, label: 'Easy', icon: '😊' },
-  { value: 'medium' as const, label: 'Medium', icon: '🎯' },
-  { value: 'hard' as const, label: 'Hard', icon: '🔥' },
-]
+const difficulties = ['easy', 'medium', 'hard'] as const
+const modes = ['single', 'local', 'online'] as const
+const choosing = ref(false)
+const picked = computed(() =>
+  isOnline.value
+    ? myOnlineElement.value
+    : localSelectionStep.value === 1
+      ? player1Element.value
+      : player2Element.value,
+)
+const lost = computed(
+  () =>
+    gameStore.gameMode !== 'local' &&
+    winner.value !== (isOnline.value ? gameStore.myPlayer.name : gameStore.player1.name),
+)
+function back() {
+  if (localSelectionStep.value === 2 && gameStore.gameMode === 'single') localSelectionStep.value = 1
+  else choosing.value = false
+}
 
 function setDifficulty(level: 'easy' | 'medium' | 'hard') {
   gameStore.setBotDifficulty(level)
@@ -399,7 +266,7 @@ function setDifficulty(level: 'easy' | 'medium' | 'hard') {
 // Mulligan: only show on turn 1, only for player 1, and only if they can mulligan
 const canShowMulligan = computed(() => {
   if (gameStore.gamePhase !== 'playing') return false
-  if (gameStore.turnNumber !== 1) return false
+  if (!gameStore.isMyTurn || gameStore.turnNumber !== 1) return false
   if (gameStore.currentTurn !== 1) return false
   return gameStore.canMulligan(gameStore.player1)
 })
@@ -407,8 +274,12 @@ const canShowMulligan = computed(() => {
 function handleMulligan() {
   soundService.play('click')
   gameStore.performMulligan(1)
+  if (isOnline.value && isHost.value) mpStore.broadcastState()
 }
 
+watch([() => gameStore.gamePhase, buildingStep, localSelectionStep], () => window.scrollTo(0, 0), {
+  flush: 'post',
+})
 const isOnline = computed(() => gameStore.gameMode === 'online')
 const isHost = computed(() => mpStore.isHost)
 const isMyTurn = computed(() => gameStore.isMyTurn)
@@ -419,12 +290,56 @@ const winner = computed(() => gameStore.winner || 'Unknown')
 // In online mode, always show "my" board, not "current turn" board
 const displayMyPlayer = computed(() => {
   if (isOnline.value) return gameStore.myPlayer
+  if (gameStore.gameMode === 'single') return gameStore.player1
   return gameStore.currentPlayer
 })
 const displayOpponent = computed(() => {
   if (isOnline.value) return gameStore.remotePlayer
+  if (gameStore.gameMode === 'single') return gameStore.player2
   return gameStore.opponent
 })
+
+// Hold only the visible board during flight. Game rules, saves and networking
+// resolve immediately, even when a knockout ends the match or rotates local play.
+function snapshot(p: Player) {
+  return { ...p, active: p.active && { ...p.active }, hand: [...p.hand], bank: [...p.bank] }
+}
+const replay = ref<{
+  player: Player
+  opponent: Player
+  turn: number
+  mulligan: boolean
+  waiting: boolean
+  effect: NonNullable<typeof gameStore.activeVfx>
+}>()
+watch(
+  () => gameStore.activeVfx,
+  (effect, _, onCleanup) => {
+    replay.value = undefined
+    if (!effect || gameStore.gamePhase !== 'playing') return
+    if (isOnline.value && isHost.value) peerService.send({ type: 'VFX_TRIGGER', payload: { ...effect } })
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    replay.value = {
+      player: snapshot(displayMyPlayer.value),
+      opponent: snapshot(displayOpponent.value),
+      turn: gameStore.turnNumber,
+      mulligan: canShowMulligan.value,
+      waiting: isBotThinking.value || !isMyTurn.value,
+      effect,
+    }
+    const target =
+      effect.target === 'player' + replay.value.player.id ? replay.value.player : replay.value.opponent
+    const timer = setTimeout(() => {
+      if (target.active)
+        target.active.currentHp = Math.max(
+          0,
+          (target.active.currentHp ?? target.active.hp ?? 0) - effect.damage,
+        )
+    }, IMPACT_MS)
+    onCleanup(() => clearTimeout(timer))
+  },
+  { flush: 'sync' },
+)
 
 // --- Mode & Setup ---
 function handleOnlineMode() {
@@ -435,6 +350,7 @@ function handleOnlineMode() {
 
 function handleSetMode(mode: 'single' | 'local') {
   soundService.play('click')
+  choosing.value = true
   gameStore.setGameMode(mode)
   // Reset element selections when switching modes
   player1Element.value = null
@@ -445,10 +361,11 @@ function handleSetMode(mode: 'single' | 'local') {
 function handleLobbyProceed() {
   // Host moves to setup and tells guest to do the same
   gameStore.gamePhase = 'setup'
-  peerService.send({ type: 'DECK_PHASE', payload: { hostElement: '' as any } })
+  peerService.send({ type: 'DECK_PHASE', payload: { hostElement: '' } })
 }
 
 function handleLobbyBack() {
+  choosing.value = false
   gameStore.setGameMode('local')
   gameStore.gamePhase = 'setup'
   localSelectionStep.value = 1
@@ -469,7 +386,7 @@ function selectOnlineElement(element: ElementType) {
     player1Element.value = element
     gameStore.setPlayerElement(1, element)
     // Notify guest of host's element
-    peerService.send({ type: 'HOST_READY', payload: { element } } as any)
+    peerService.send({ type: 'HOST_READY', payload: { element } })
   } else {
     player2Element.value = element
     gameStore.setPlayerElement(2, element)
@@ -506,7 +423,7 @@ function goToDeckBuilding() {
     }
     gameStore.gamePhase = 'deckBuilding'
     if (isHost.value) {
-      peerService.send({ type: 'DECK_PHASE', payload: { phase: 'deckBuilding' } } as any)
+      peerService.send({ type: 'DECK_PHASE', payload: { phase: 'deckBuilding' } })
     }
   } else {
     if (!player1Element.value || !player2Element.value) return
@@ -535,7 +452,10 @@ function handleOnlineDeckConfirm(selection: Card[]) {
     gameStore.setCustomDeck(1, selection)
     mpStore.hostConfirmDeck()
   } else {
-    peerService.send({ type: 'CONFIRM_DECK', payload: { pokemon: JSON.parse(JSON.stringify(selection)) } })
+    peerService.send({
+      type: 'CONFIRM_DECK',
+      payload: { pokemon: JSON.parse(JSON.stringify(selection)) },
+    })
   }
 }
 
@@ -550,27 +470,34 @@ function handlePlayCard(card: Card) {
   if (isOnline.value && mpStore.isGuest) {
     // Evolution cards: handle the "pick a target" UI locally on the guest,
     // then send the completed EVOLVE message with both IDs
-    if (card.type === 'pokemon' && (card.stage === 'stage1' || card.stage === 'stage2' || card.stage === 'VMAX')) {
+    if (
+      card.type === 'pokemon' &&
+      (card.stage === 'stage1' || card.stage === 'stage2' || card.stage === 'VMAX')
+    ) {
       // Max 2 evolutions per turn
       if (gameStore.player2.evolutionsThisTurn >= 2) {
-        gameStore.logs.unshift(`[T${gameStore.turnNumber}] Already evolved 2 times this turn! (max 2 per turn)`)
+        gameStore.logs.unshift(
+          `[T${gameStore.turnNumber}] Already evolved 2 times this turn! (max 2 per turn)`,
+        )
         soundService.play('error')
         return
       }
       // Check if there's a valid target on the guest's board
-      const allBoard = [
-        gameStore.player2.active,
-        ...gameStore.player2.bank
-      ].filter(Boolean)
-      const validTargets = allBoard.filter(b => b?.name === card.evolvesFrom)
+      const allBoard = [gameStore.player2.active, ...gameStore.player2.bank].filter(Boolean)
+      const validTargets = allBoard.filter((b) => b?.name === card.evolvesFrom)
       if (validTargets.length === 0) {
-        gameStore.logs.unshift(`[T${gameStore.turnNumber}] Can't evolve! No ${card.evolvesFrom} on the board.`)
+        gameStore.logs.unshift(
+          `[T${gameStore.turnNumber}] Can't evolve! No ${card.evolvesFrom} on the board.`,
+        )
         soundService.play('error')
         return
       }
       // If only one valid target, auto-evolve (send directly to host)
       if (validTargets.length === 1) {
-        peerService.send({ type: 'EVOLVE', payload: { evolverUniqueId: card.uniqueId!, targetUniqueId: validTargets[0]!.uniqueId! } })
+        peerService.send({
+          type: 'EVOLVE',
+          payload: { evolverUniqueId: card.uniqueId!, targetUniqueId: validTargets[0]!.uniqueId! },
+        })
         gameStore.player2.evolutionsThisTurn++
         return
       }
@@ -600,7 +527,10 @@ function handleEvolution(target: Card) {
   if (isOnline.value && mpStore.isGuest) {
     const evolver = gameStore.pendingEvolution
     if (evolver) {
-      peerService.send({ type: 'EVOLVE', payload: { evolverUniqueId: evolver.uniqueId!, targetUniqueId: target.uniqueId! } })
+      peerService.send({
+        type: 'EVOLVE',
+        payload: { evolverUniqueId: evolver.uniqueId!, targetUniqueId: target.uniqueId! },
+      })
       // Increment local evolution counter so the 2-per-turn limit works client-side
       gameStore.player2.evolutionsThisTurn++
       // Clear local pending evolution after sending
@@ -648,29 +578,36 @@ function handleAcceptRematch() {
 }
 
 // Watch for rematch reset (when remote side accepts our request)
-watch(() => gameStore.gamePhase, (newPhase, oldPhase) => {
-  if (oldPhase === 'ended' && newPhase === 'setup' && isOnline.value) {
-    // Rematch was accepted, reset local UI
-    player1Element.value = null
-    player2Element.value = null
-    myDeckConfirmed.value = false
-  }
-})
+watch(
+  () => gameStore.gamePhase,
+  (newPhase, oldPhase) => {
+    if (oldPhase === 'ended' && newPhase === 'setup' && isOnline.value) {
+      // Rematch was accepted, reset local UI
+      player1Element.value = null
+      player2Element.value = null
+      myDeckConfirmed.value = false
+    }
+  },
+)
 
 function advanceToPlayer2Selection() {
   localSelectionStep.value = 2
 }
 
 // Watch for bot turn
-watch(() => [gameStore.currentTurn, gameStore.gamePhase], async ([turn, phase]) => {
-  if (phase === 'playing' && turn === 2 && gameStore.player2.isBot && !gameStore.winner) {
-    try {
-      await playBotTurn(gameStore)
-    } catch (e) {
-      console.error('Bot turn error:', e)
+watch(
+  () => [gameStore.currentTurn, gameStore.gamePhase],
+  async ([turn, phase]) => {
+    if (phase === 'playing' && turn === 2 && gameStore.player2.isBot && !gameStore.winner) {
+      try {
+        await playBotTurn(gameStore)
+      } catch (e) {
+        console.error('Bot turn error:', e)
+      }
     }
-  }
-}, { immediate: true })
+  },
+  { immediate: true },
+)
 
 // ===== Persistence =====
 const hasSave = ref(gameStore.hasSavedGame())
@@ -696,13 +633,16 @@ watch(
     if (gameStore.gamePhase === 'ended') {
       gameStore.clearSavedGame()
     }
-  }
+  },
 )
 
 // Persist settings (difficulty)
-watch(() => gameStore.botDifficulty, (val) => {
-  gameStore.saveSettings({ difficulty: val })
-})
+watch(
+  () => gameStore.botDifficulty,
+  (val) => {
+    gameStore.saveSettings({ difficulty: val })
+  },
+)
 
 // Persist mute state
 watch(isMuted, (val) => {
@@ -711,6 +651,10 @@ watch(isMuted, (val) => {
 
 // Restore mute on load
 const savedSettings = gameStore.loadSettings()
+if (savedSettings.locale === 'ar' || savedSettings.locale === 'de' || savedSettings.locale === 'en') {
+  locale.value = savedSettings.locale
+}
+watch(locale, (value) => gameStore.saveSettings({ locale: value }))
 if (savedSettings.muted) {
   if (!soundService.isMuted()) soundService.toggleMute()
   isMuted.value = true
@@ -728,1030 +672,187 @@ function discardSave() {
   gameStore.clearSavedGame()
   hasSave.value = false
 }
-
 </script>
 
 <style scoped>
-/* ===== Setup Screen — Cozy Bento ===== */
-.setup-screen.cozy {
-  --de-bg: #fef6e4;
-  --de-bg-card: #fffaf0;
-  --de-bg-soft: #fef0d4;
-  --de-border: #f3d2a4;
-  --de-text: #2d2620;
-  --de-text-soft: #8a7a6a;
-  --de-accent: #f582ae;
-  --de-plum: #5e548e;
-  --de-water: #60a5fa;
-  --de-fire: #fb7185;
-  --de-grass: #86efac;
-  --de-electric: #fde047;
-  --de-psychic: #d8b4fe;
-  --de-fighting: #fdba74;
-  --de-shadow: rgba(45,38,32,0.08);
-  --de-shadow-lg: rgba(45,38,32,0.15);
-
-  background: var(--de-bg);
-  color: var(--de-text);
-  height: 100vh;
-  height: 100dvh;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 12px;
-  overflow-y: auto;
-  position: relative;
+.screen .home {
+  width: min(90%, 400px);
+  gap: clamp(14px, 2.4vh, 24px);
 }
-
-.setup-screen.cozy::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  background-image: radial-gradient(circle, rgba(245,130,174,0.06) 1px, transparent 1px);
-  background-size: 24px 24px;
-  pointer-events: none;
+.language {
+  position: absolute;
+  inset-inline-start: 14px;
+  top: max(12px, env(safe-area-inset-top));
+  border: var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    bold 16px Outfit,
+    Cairo,
+    sans-serif;
+  min-height: 48px;
+  border-radius: 18px;
+  padding-inline: 10px;
+  box-shadow: 0 3px var(--ink);
 }
-
-.setup-card {
-  background: var(--de-bg-card);
-  border: 1px solid var(--de-border);
-  border-radius: 24px;
-  padding: 24px;
-  width: 100%;
-  max-width: 980px;
-  box-shadow: 0 4px 24px var(--de-shadow);
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  position: relative;
+.sound {
+  position: absolute;
+  inset-inline-end: 14px;
+  top: max(12px, env(safe-area-inset-top));
+  padding: 4px;
+  border-radius: 50%;
 }
-
-/* Header */
-.setup-header {
-  text-align: center;
+.brand {
+  padding: 48px 0 12px;
 }
-
-.setup-title-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 4px;
+.brand svg,
+.results svg {
+  width: clamp(88px, 16vh, 160px);
+  filter: drop-shadow(0 6px 0 #20335438);
 }
-
-.setup-emoji { font-size: 2rem; }
-
-.setup-title {
-  font-size: 1.6rem;
-  font-weight: 900;
-  background: linear-gradient(135deg, var(--de-accent), var(--de-plum));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  margin: 0;
+.brand h1 {
+  font-size: clamp(36px, 11vw, 56px);
+  line-height: 1;
+  text-wrap: balance;
+  letter-spacing: 0;
+  word-spacing: 0.06em;
+  color: var(--sun);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 7px var(--ink);
+  text-shadow:
+    0 6px var(--ink),
+    0 9px #fff;
+  transform: rotate(-4deg);
 }
-
-.setup-tagline {
-  font-size: 0.85rem;
-  color: var(--de-text-soft);
-  font-weight: 600;
-}
-
-/* Mode Tabs */
-.mode-tabs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  background: var(--de-bg-soft);
-  padding: 8px;
-  border-radius: 16px;
-  border: 1px solid var(--de-border);
-}
-
 .mode-tab {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 12px 8px;
-  background: transparent;
-  border: 2px solid transparent;
-  border-radius: 12px;
-  cursor: pointer;
-  font-family: inherit;
-  color: var(--de-text);
-  transition: all 0.2s;
+  text-align: start;
+  gap: 14px;
+  padding: 10px 18px;
+  font-size: clamp(19px, 5.5vw, 25px);
+  border-radius: 24px;
+  box-shadow:
+    inset 0 5px #fff5,
+    var(--shadow);
 }
-
-.mode-tab:hover {
-  background: rgba(255,255,255,0.5);
+.mode-tab svg {
+  width: clamp(50px, 8vh, 76px);
 }
-
-.mode-tab.active {
-  background: white;
-  border-color: var(--de-plum);
-  box-shadow: 0 2px 8px var(--de-shadow);
+.mode-tab b {
+  margin-inline-start: auto;
+  font-size: 34px;
 }
-
-.mode-tab.online-tab.active {
-  border-color: var(--de-water);
+.mode-tab small {
+  display: block;
+  font:
+    600 14px Inter,
+    Cairo,
+    sans-serif;
 }
-
-.mt-icon { font-size: 1.4rem; }
-.mt-label { font-size: 0.85rem; font-weight: 800; }
-.mt-sub { font-size: 0.65rem; color: var(--de-text-soft); }
-
-/* Resume banner */
-.resume-banner {
+.single {
+  background: var(--sun);
+}
+.local {
+  background: #96ec99;
+}
+.online {
+  background: #c6b0ff;
+}
+.resume,
+.difficulty {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  background: linear-gradient(135deg, #fef0d4, #fffaf0);
-  border: 2px solid var(--de-accent);
-  border-radius: 14px;
-  box-shadow: 0 4px 12px rgba(245,130,174,0.2);
-}
-
-.resume-banner .rb-icon { font-size: 1.4rem; }
-
-.resume-banner .rb-text {
-  flex: 1;
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: var(--de-text);
-}
-
-.resume-banner .rb-btn {
-  background: var(--de-plum);
-  color: white;
-  border: none;
-  padding: 7px 16px;
-  border-radius: 12px;
-  font-weight: 800;
-  font-size: 0.8rem;
-  cursor: pointer;
-  font-family: inherit;
-  box-shadow: 0 2px 8px rgba(94,84,142,0.4);
-  transition: transform 0.15s;
-}
-
-.resume-banner .rb-btn:hover { transform: translateY(-1px); }
-
-.resume-banner .rb-discard {
-  background: transparent;
-  border: 1px solid var(--de-border);
-  color: var(--de-text-soft);
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  cursor: pointer;
-  font-size: 0.85rem;
-  font-weight: 800;
-  font-family: inherit;
-  transition: all 0.15s;
-}
-
-.resume-banner .rb-discard:hover {
-  background: var(--de-border);
-  color: var(--de-text);
-}
-
-@media (max-width: 480px) {
-  .resume-banner { padding: 8px 10px; gap: 6px; }
-  .resume-banner .rb-text { font-size: 0.75rem; }
-  .resume-banner .rb-btn { padding: 6px 12px; font-size: 0.75rem; }
-}
-
-/* Element Section */
-.element-section {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 16px;
-  align-items: stretch;
-}
-
-.element-panel {
-  background: var(--de-bg-soft);
-  border: 2px solid var(--de-border);
-  border-radius: 16px;
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  transition: all 0.25s;
-  min-width: 0;
-}
-
-.element-panel.chosen {
-  background: white;
-  border-color: var(--de-water);
-  box-shadow: 0 0 0 3px rgba(96,165,250,0.15);
-}
-
-.element-panel.chosen.bot {
-  border-color: var(--de-fire);
-  box-shadow: 0 0 0 3px rgba(251,113,133,0.15);
-}
-
-.element-panel.waiting {
-  background: rgba(255,255,255,0.5);
-  border-style: dashed;
-}
-
-.ep-header {
-  display: flex;
-  align-items: center;
   gap: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px dashed var(--de-border);
 }
-
-.ep-tag {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 28px;
-  height: 22px;
-  padding: 0 8px;
-  background: var(--de-water);
-  color: white;
-  border-radius: 10px;
-  font-size: 0.65rem;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-}
-
-.ep-tag.bot { background: var(--de-fire); }
-
-.ep-name {
-  font-size: 0.85rem;
-  font-weight: 800;
-  color: var(--de-text);
+.resume button:first-child,
+.difficulty button {
   flex: 1;
 }
-
-.ep-chosen-mini {
-  font-size: 1.2rem;
-  animation: pop-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+.difficulty button {
+  padding: 6px;
+  font-size: 14px;
 }
-
-@keyframes pop-in {
-  from { transform: scale(0); }
-  to { transform: scale(1); }
+.difficulty [aria-pressed='true'] {
+  color: white;
+  background: #6645a4;
 }
-
-/* Element grid */
 .element-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
-}
-
-.element-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 10px 6px;
-  background: white;
-  border: 2px solid var(--de-border);
-  border-radius: 10px;
-  cursor: pointer;
-  transition: all 0.2s;
-  font-family: inherit;
-  color: var(--de-text);
-  position: relative;
-  min-height: 68px;
-}
-
-.element-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px var(--de-shadow);
-}
-
-.element-card .ec-icon {
-  font-size: 1.5rem;
-  transition: transform 0.2s;
-}
-
-.element-card:hover .ec-icon { transform: scale(1.15); }
-
-.element-card .ec-label {
-  font-size: 0.65rem;
-  font-weight: 700;
-  text-transform: capitalize;
-  color: var(--de-text-soft);
-}
-
-/* Element-specific accent on hover */
-.element-card.fire:hover { border-color: var(--de-fire); background: linear-gradient(180deg, white, #fff5f5); }
-.element-card.water:hover { border-color: var(--de-water); background: linear-gradient(180deg, white, #f0f7ff); }
-.element-card.grass:hover { border-color: var(--de-grass); background: linear-gradient(180deg, white, #f0fdf4); }
-.element-card.electric:hover { border-color: var(--de-electric); background: linear-gradient(180deg, white, #fefce8); }
-.element-card.psychic:hover { border-color: var(--de-psychic); background: linear-gradient(180deg, white, #faf5ff); }
-.element-card.fighting:hover { border-color: var(--de-fighting); background: linear-gradient(180deg, white, #fff7ed); }
-
-/* Selected state */
-.element-card.selected {
-  border-width: 2px;
-}
-
-.element-card.fire.selected { border-color: var(--de-fire); background: linear-gradient(180deg, #fff5f5, #ffe4e6); box-shadow: 0 0 0 3px rgba(251,113,133,0.2); }
-.element-card.water.selected { border-color: var(--de-water); background: linear-gradient(180deg, #f0f7ff, #dbeafe); box-shadow: 0 0 0 3px rgba(96,165,250,0.2); }
-.element-card.grass.selected { border-color: var(--de-grass); background: linear-gradient(180deg, #f0fdf4, #dcfce7); box-shadow: 0 0 0 3px rgba(134,239,172,0.3); }
-.element-card.electric.selected { border-color: #facc15; background: linear-gradient(180deg, #fefce8, #fef9c3); box-shadow: 0 0 0 3px rgba(253,224,71,0.3); }
-.element-card.psychic.selected { border-color: var(--de-psychic); background: linear-gradient(180deg, #faf5ff, #f3e8ff); box-shadow: 0 0 0 3px rgba(216,180,254,0.3); }
-.element-card.fighting.selected { border-color: var(--de-fighting); background: linear-gradient(180deg, #fff7ed, #ffedd5); box-shadow: 0 0 0 3px rgba(253,186,116,0.3); }
-
-.element-card.selected::after {
-  content: "✓";
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 16px;
-  height: 16px;
-  background: var(--de-text);
-  color: white;
-  border-radius: 50%;
-  font-size: 0.65rem;
-  font-weight: 800;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.element-card.selected .ec-label { color: var(--de-text); font-weight: 800; }
-
-/* VS Badge */
-.vs-badge-cozy {
-  align-self: center;
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--de-accent), var(--de-plum));
-  color: white;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 900;
-  font-size: 1rem;
-  box-shadow: 0 4px 16px rgba(94,84,142,0.4);
-  letter-spacing: 1px;
-}
-
-/* Bot hint */
-.bot-hint-cozy {
-  font-size: 0.7rem;
-  color: var(--de-fire);
-  background: rgba(251,113,133,0.1);
-  padding: 6px 10px;
-  border-radius: 8px;
-  text-align: center;
-  font-weight: 600;
-}
-
-/* Difficulty picker */
-.difficulty-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--de-border);
-}
-
-.dp-label {
-  font-size: 0.65rem;
-  font-weight: 800;
-  color: var(--de-text-soft);
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  text-align: center;
-}
-
-.dp-pills {
-  display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
+  gap: 12px 8px;
 }
-
-.dp-pill {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 6px 4px;
-  background: white;
-  border: 2px solid var(--de-border);
-  border-radius: 10px;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 0.7rem;
-  font-weight: 700;
-  color: var(--de-text);
-  transition: all 0.2s;
-}
-
-.dp-pill:hover { transform: translateY(-1px); }
-
-.dp-pill.easy.active { background: #f0fdf4; border-color: var(--de-grass); color: #15803d; }
-.dp-pill.medium.active { background: #fefce8; border-color: #facc15; color: #a16207; }
-.dp-pill.hard.active { background: #fff5f5; border-color: var(--de-fire); color: #be123c; box-shadow: 0 0 0 2px rgba(251,113,133,0.2); }
-
-.dp-icon { font-size: 0.85rem; }
-
-/* Online opponent */
-.opp-chosen {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 16px 8px;
-}
-
-.opp-chosen-emoji { font-size: 2.4rem; }
-.opp-chosen-label { font-size: 0.95rem; font-weight: 800; text-transform: capitalize; }
-.opp-chosen-ready { font-size: 0.7rem; color: var(--de-grass); font-weight: 700; }
-
-.opp-waiting {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 24px 8px;
-  color: var(--de-text-soft);
-  font-size: 0.75rem;
-}
-
-/* Start button */
-.start-btn-cozy {
-  background: linear-gradient(135deg, var(--de-plum), #7c5cb0);
-  color: white;
-  border: none;
-  padding: 14px 32px;
-  border-radius: 16px;
-  font-weight: 800;
-  font-size: 1rem;
-  cursor: pointer;
-  font-family: inherit;
-  letter-spacing: 0.5px;
-  box-shadow: 0 4px 16px rgba(94,84,142,0.4);
-  transition: all 0.25s;
-  align-self: center;
-  min-width: 280px;
-}
-
-.start-btn-cozy:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(94,84,142,0.5);
-}
-
-.start-btn-cozy:active:not(:disabled) { transform: translateY(0); }
-
-.start-btn-cozy:disabled {
-  background: var(--de-bg-soft);
-  color: var(--de-text-soft);
-  box-shadow: none;
-  cursor: not-allowed;
-}
-
-/* Mobile setup screen */
-@media (max-width: 720px) {
-  .setup-card {
-    padding: 14px;
-    border-radius: 18px;
-    gap: 14px;
-  }
-
-  .setup-title { font-size: 1.2rem; }
-  .setup-emoji { font-size: 1.5rem; }
-  .setup-tagline { font-size: 0.75rem; }
-
-  .mode-tab { padding: 8px 4px; }
-  .mt-icon { font-size: 1.1rem; }
-  .mt-label { font-size: 0.75rem; }
-  .mt-sub { font-size: 0.55rem; }
-
-  .element-section {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-
-  .vs-badge-cozy {
-    width: 38px;
-    height: 38px;
-    font-size: 0.8rem;
-    margin: 0 auto;
-  }
-
-  .element-panel {
-    padding: 10px;
-  }
-
-  .element-grid {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 5px;
-  }
-
-  .element-card {
-    min-height: 58px;
-    padding: 8px 4px;
-  }
-
-  .element-card .ec-icon { font-size: 1.2rem; }
-  .element-card .ec-label { font-size: 0.55rem; }
-
-  .start-btn-cozy {
-    padding: 12px 24px;
-    font-size: 0.9rem;
-    min-width: auto;
-    width: 100%;
-  }
-}
-
-@media (max-width: 380px) {
-  .element-grid { grid-template-columns: repeat(2, 1fr); }
-}
-
-
-/* Deck Building View */
-.deck-building-view {
-  display: flex;
-  align-items: stretch;
-  justify-content: center;
-  height: 100vh;
-  height: 100dvh;
-  padding: 0;
-  background: #fef6e4;
-  overflow: hidden;
-}
-
-.deck-building-view > * {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-}
-
-/* Game View */
-.game-view {
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-  height: 100dvh;
-  overflow: hidden;
+.element-card {
+  display: grid;
+  justify-items: center;
   position: relative;
+  background: linear-gradient(155deg, #fff9, transparent), var(--tone);
+  padding: 10px 2px;
+  font-size: clamp(14px, 3vw, 18px);
 }
-
-/* Game Over */
-.game-over-screen {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  height: 100vh;
-  height: 100dvh;
-  text-align: center;
-  background: #fef6e4;
-  color: #2d2620;
-  gap: 16px;
-  padding: 24px;
+.element-card svg {
+  width: min(17vw, 80px);
 }
-
-.game-over-screen h1 {
-  font-size: 2.4rem;
-  margin-bottom: 8px;
-  background: linear-gradient(135deg, #f582ae, #5e548e);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+.selected {
+  animation: pop 0.25s;
+  outline: 3px solid var(--plum);
 }
-
-.winner-text {
-  font-size: 1.1rem;
-  color: #8a7a6a;
-  margin-bottom: 24px;
-  font-weight: 600;
-}
-
-.game-over-screen .btn-primary {
-  background: linear-gradient(135deg, #5e548e, #7c5cb0);
-  color: white;
-  border: none;
-  padding: 12px 32px;
-  border-radius: 16px;
-  font-weight: 800;
-  font-size: 0.95rem;
-  cursor: pointer;
-  box-shadow: 0 4px 16px rgba(94,84,142,0.4);
-}
-
-/* Responsive */
-@media (max-width: 768px) {
-  .game-view {
-    padding: 4px;
-    gap: 4px;
-  }
-
-  .setup-screen {
-    padding: 10px;
-    height: 100dvh;
-    overflow-y: auto;
-  }
-
-  .element-selection {
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .element-buttons {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-
-  .element-btn {
-    padding: 8px 12px;
-    font-size: 0.9rem;
-  }
-
-  .player-selection {
-    padding: 12px;
-    min-width: unset;
-    width: 100%;
-  }
-
-  .title {
-    font-size: 1.8rem;
-  }
-
-  .vs-divider {
-    transform: rotate(90deg);
-    margin: 10px 0;
-  }
-}
-
-/* Bot Thinking */
-.bot-thinking-overlay {
+.selected span {
   position: absolute;
-  top: 80px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: rgba(0, 0, 0, 0.7);
-  padding: 10px 20px;
-  border-radius: 20px;
-  z-index: 100;
-  border: 1px solid var(--border-color);
-  backdrop-filter: blur(4px);
-}
-
-.thinking-content {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.thinking-text {
-  font-weight: 600;
-  font-size: 0.9rem;
-  color: #fff;
-}
-
-.thinking-dot {
-  width: 6px;
-  height: 6px;
-  background: #667eea;
+  top: -8px;
+  right: -5px;
+  color: white;
+  background: var(--ink);
   border-radius: 50%;
-  animation: thinkingBounce 1s infinite alternate;
+  width: 26px;
+  height: 26px;
 }
-
-.thinking-dot:nth-child(2) { animation-delay: 0.2s; }
-.thinking-dot:nth-child(3) { animation-delay: 0.4s; }
-
-@keyframes thinkingBounce {
-  from { transform: translateY(0); opacity: 0.4; }
-  to { transform: translateY(-4px); opacity: 1; }
+.waiting-for-opponent,
+.rematch-section,
+.results {
+  display: grid;
+  gap: 12px;
+  text-align: center;
 }
-
-.mute-btn {
-  position: fixed;
-  top: 16px;
-  right: 16px;
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid #f3d2a4;
-  color: #2d2620;
-  font-size: 1.1rem;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  cursor: pointer;
-  z-index: 1000;
+.final-score {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s;
-  box-shadow: 0 2px 8px rgba(45,38,32,0.1);
+  justify-content: space-evenly;
+  font-size: 20px;
 }
-
-.mute-btn:hover {
-  background: white;
-  transform: scale(1.05);
+.final-score p {
+  color: #694893;
+  font-weight: bold;
 }
-
-/* Online mode button */
-.online-btn.selected {
-  border-color: #22d3ee;
-  background: rgba(34, 211, 238, 0.1);
-  box-shadow: 0 0 15px rgba(34, 211, 238, 0.3);
+.results svg {
+  margin: auto;
 }
-
-/* Lobby View */
-.lobby-view {
-  min-height: 100vh;
-}
-
-/* Mulligan banner */
+.waiting-for-opponent,
 .mulligan-banner {
-  position: absolute;
-  top: 60px;
-  left: 50%;
-  transform: translateX(-50%);
+  padding: 14px;
+  background: var(--paper);
+}
+.mulligan-banner {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 16px;
-  background: linear-gradient(135deg, #fffaf0, #fef0d4);
-  border: 2px solid #f582ae;
-  border-radius: 14px;
-  box-shadow: 0 4px 20px rgba(245,130,174,0.3);
-  z-index: 200;
-  max-width: 90vw;
-}
-
-.mulligan-banner .mb-icon { font-size: 1.4rem; }
-
-.mulligan-banner .mb-text {
-  font-size: 0.8rem;
-  color: #2d2620;
-  line-height: 1.3;
-}
-
-.mulligan-banner .mb-btn {
-  background: #f582ae;
-  color: white;
-  border: none;
-  padding: 6px 14px;
-  border-radius: 12px;
-  font-weight: 800;
-  font-size: 0.75rem;
-  cursor: pointer;
-  white-space: nowrap;
-  box-shadow: 0 2px 8px rgba(245,130,174,0.4);
-  transition: transform 0.15s;
-}
-
-.mulligan-banner .mb-btn:hover { transform: translateY(-1px); }
-
-@media (max-width: 480px) {
-  .mulligan-banner {
-    flex-direction: column;
-    text-align: center;
-    gap: 6px;
-    padding: 8px 12px;
-  }
-  .mulligan-banner .mb-text { font-size: 0.7rem; }
-}
-
-/* Connection Bar */
-.connection-bar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   gap: 8px;
-  padding: 6px 16px;
-  background: rgba(0, 0, 0, 0.5);
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  z-index: 10;
 }
-
-.conn-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #888;
+.confetti {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
 }
-
-.conn-dot.connected {
-  background: #4ade80;
-  box-shadow: 0 0 6px rgba(74, 222, 128, 0.5);
-}
-
-.conn-dot.disconnected,
-.conn-dot.error {
-  background: #ef4444;
-  box-shadow: 0 0 6px rgba(239, 68, 68, 0.5);
-}
-
-.conn-label {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.8);
-}
-
-/* Opponent Turn Overlay */
-.opponent-turn-overlay {
+.confetti i {
   position: absolute;
-  top: 80px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: rgba(0, 0, 0, 0.7);
-  padding: 10px 20px;
-  border-radius: 20px;
-  z-index: 100;
-  border: 1px solid rgba(34, 211, 238, 0.3);
-  backdrop-filter: blur(4px);
-}
-
-/* Waiting for opponent (deck building) */
-.waiting-for-opponent {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 20px;
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 0.9rem;
-  margin-top: 20px;
-}
-
-.wait-spinner {
-  width: 20px;
+  left: calc(var(--n) * 3.9%);
+  top: -24px;
+  width: 10px;
   height: 20px;
-  border: 3px solid rgba(255, 255, 255, 0.1);
-  border-top-color: #667eea;
-  border-radius: 50%;
-  animation: waitSpin 0.8s linear infinite;
+  background: hsl(calc(var(--n) * 65deg) 90% 60%);
+  animation: rain 1.6s calc(mod(var(--n), 6) * 0.1s) ease-in forwards;
 }
-
-@keyframes waitSpin {
-  to { transform: rotate(360deg); }
-}
-
-/* Online opponent status in element picker */
-.opponent-status {
-  border-color: rgba(255, 255, 255, 0.15);
-}
-
-.opponent-element-chosen {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 16px;
-}
-
-.chosen-emoji {
-  font-size: 2.5rem;
-}
-
-.chosen-label {
-  font-size: 1.1rem;
-  font-weight: 700;
-  text-transform: capitalize;
-}
-
-.chosen-check {
-  font-size: 0.85rem;
-  color: #4ade80;
-}
-
-.opponent-waiting {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 24px;
-  color: rgba(255, 255, 255, 0.4);
-  font-size: 0.85rem;
-}
-
-.wait-spinner-small {
-  width: 24px;
-  height: 24px;
-  border: 3px solid rgba(255, 255, 255, 0.1);
-  border-top-color: #667eea;
-  border-radius: 50%;
-  animation: waitSpin 0.8s linear infinite;
-}
-
-/* Wrap mode buttons on smaller screens */
-.game-mode-selection {
-  flex-wrap: wrap;
-}
-
-/* Rematch section */
-.rematch-section {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  margin-top: 8px;
-}
-
-.rematch-info {
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--de-text, #2d2620);
-  animation: pop-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.rematch-section .btn {
-  padding: 12px 28px;
-  border-radius: 14px;
-  font-weight: 800;
-  font-size: 0.9rem;
-  cursor: pointer;
-  border: none;
-  font-family: inherit;
-  transition: all 0.2s;
-  min-width: 180px;
-}
-
-.rematch-section .btn-secondary {
-  background: #f3d2a4;
-  color: #2d2620;
-}
-
-.rematch-section .btn-secondary:hover {
-  background: #eec48a;
-  transform: translateY(-1px);
-}
-
-.rematch-section .waiting-indicator {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: #8a7a6a;
-  font-size: 0.85rem;
-}
-
-/* Pass device prompt (local 2P) */
-.pass-device-prompt {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 16px;
-  background: linear-gradient(135deg, #f0fdf4, #dcfce7);
-  border: 2px solid #86efac;
-  border-radius: 16px;
-  text-align: center;
-}
-
-.pass-device-prompt p {
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: #15803d;
-  margin: 0;
-}
-
-.pass-device-btn {
-  background: linear-gradient(135deg, #5e548e, #7c5cb0) !important;
-  color: white !important;
-  padding: 12px 24px !important;
-  border-radius: 14px !important;
-  font-weight: 800 !important;
-  font-size: 0.9rem !important;
-  border: none !important;
-  cursor: pointer !important;
-  box-shadow: 0 4px 16px rgba(94,84,142,0.4) !important;
-  transition: all 0.2s !important;
-}
-
-.pass-device-btn:hover {
-  transform: translateY(-2px) !important;
-  box-shadow: 0 6px 20px rgba(94,84,142,0.5) !important;
-}
-
-/* Element hidden badge */
-.element-hidden-badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  background: rgba(94, 84, 142, 0.08);
-  border-radius: 12px;
-  color: #5e548e;
-  font-weight: 700;
-  font-size: 0.85rem;
-}
-
-/* Wait hint text */
-.wait-hint {
-  font-size: 0.7rem;
-  color: rgba(255,255,255,0.4);
-  margin-top: 4px;
+@keyframes rain {
+  to {
+    transform: translateY(110vh) rotate(600deg);
+  }
 }
 </style>

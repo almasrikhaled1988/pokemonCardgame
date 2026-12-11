@@ -1,6 +1,6 @@
 import './assets/main.css'
 
-import { createApp } from 'vue'
+import { createApp, watchEffect } from 'vue'
 import { createPinia } from 'pinia'
 
 import App from './App.vue'
@@ -15,3 +15,9 @@ app.use(router)
 app.use(i18n)
 
 app.mount('#app')
+
+watchEffect(() => {
+  const language = i18n.global.locale.value
+  document.documentElement.lang = language
+  document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr'
+})

@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { createDeck, createStarterPokemon, createStarterEnergy, createPrizePool } from '../utils/deckBuilder'
 import type { Player, ElementType, Card, GameMode, PlayerRole } from '../types'
+import { EFFECT_MS } from '../services/battleTiming'
 import { soundService } from '../services/soundService'
 
 export const useGameStore = defineStore('game', () => {
@@ -14,7 +15,7 @@ export const useGameStore = defineStore('game', () => {
   const gameMode = ref<GameMode>('local')
   const playerRole = ref<PlayerRole>(null)
   const logs = ref<string[]>([])
-  const activeVfx = ref<{ type: ElementType | 'neutral'; target: 'player1' | 'player2'; timestamp: number } | null>(null)
+  const activeVfx = ref<{ type: ElementType | 'neutral'; target: 'player1' | 'player2'; timestamp: number; damage: number } | null>(null)
   const hoveredCard = ref<Card | null>(null)
   const hoveredCardPosition = ref<{ x: number, y: number } | null>(null)
   const selectedCard = ref<Card | null>(null)
@@ -97,11 +98,14 @@ export const useGameStore = defineStore('game', () => {
   }
 
   // Actions
-  function triggerVfx(type: ElementType | 'neutral', target: 'player1' | 'player2') {
-    activeVfx.value = { type, target, timestamp: Date.now() }
+  function triggerVfx(type: ElementType | 'neutral', target: 'player1' | 'player2', damage: number) {
+    const timestamp = Date.now()
+    activeVfx.value = { type, target, timestamp, damage }
+    soundService.playAttack(type)
+    pushDamageNumber(target, damage, 'damage')
     setTimeout(() => {
-      activeVfx.value = null
-    }, 1000)
+      if (activeVfx.value?.timestamp === timestamp) activeVfx.value = null
+    }, EFFECT_MS)
   }
 
   // Floating damage numbers
@@ -112,7 +116,7 @@ export const useGameStore = defineStore('game', () => {
     damageNumbers.value.push({ id, target, value, type, timestamp: Date.now() })
     setTimeout(() => {
       damageNumbers.value = damageNumbers.value.filter(d => d.id !== id)
-    }, 1400)
+    }, EFFECT_MS)
   }
 
   function addLog(message: string) {
@@ -446,7 +450,7 @@ export const useGameStore = defineStore('game', () => {
       player.hand.splice(cardIndex, 1)
       player.energyAttachedThisTurn = true
       addLog(`${player.name} added ${card.element} energy.`)
-      soundService.play('play-card')
+      soundService.play('energy')
     }
 
     // 3. Handle Trainer (Item & Supporter)
@@ -641,18 +645,10 @@ export const useGameStore = defineStore('game', () => {
         console.log(`Resistance! Damage reduced to ${finalDamage}`)
       }
 
+      // Present the hit before a knockout can replace the defending card.
+      triggerVfx((activePokemon.element as ElementType) || 'neutral', opp.id === 1 ? 'player1' : 'player2', finalDamage)
       opp.active.currentHp = Math.max(0, (opp.active.currentHp || 0) - finalDamage)
       addLog(`${activePokemon.name} used ${selectedAttack.name} for ${finalDamage} damage!`)
-
-      // Trigger VFX
-      const targetSide = opp.id === 1 ? 'player1' : 'player2'
-      triggerVfx((activePokemon.element as ElementType) || 'neutral', targetSide)
-      soundService.playAttack((activePokemon.element as string) || 'normal')
-
-      // Floating damage number on the hit Pokémon
-      pushDamageNumber(targetSide, finalDamage, 'damage')
-      // Small thud after the element sound
-      setTimeout(() => soundService.play('damage'), 80)
 
       // Apply Secondary Effects
       if (selectedAttack.effect && Math.random() < (selectedAttack.effectChance || 1)) {
@@ -961,6 +957,7 @@ export const useGameStore = defineStore('game', () => {
     playerRole,
     logs,
     activeVfx,
+    triggerVfx,
     damageNumbers,
     pushDamageNumber,
     hoveredCard,

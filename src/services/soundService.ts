@@ -1,419 +1,273 @@
-// Web Audio synthesized sound service - no asset files needed.
-// Each sound is generated procedurally with oscillators, envelopes, and filters.
+import { IMPACT_MS } from './battleTiming'
 
-type SoundKey =
-  | 'click' | 'hover' | 'select' | 'error'
-  | 'draw' | 'play-card' | 'energy'
-  | 'attack-fire' | 'attack-water' | 'attack-grass' | 'attack-electric' | 'attack-psychic' | 'attack-fighting' | 'attack-normal'
-  | 'damage' | 'ko' | 'heal'
-  | 'evolve' | 'prize' | 'turn-end'
-  | 'victory' | 'defeat' | 'start'
+// Original, mono sound effects. Render the short clips at the device sample rate
+// so playback only needs one source per cue, even for a shower of sparks.
+const random = () => Math.random() * 2 - 1
+const tau = 2 * Math.PI
+const between = (lo: number, hi: number) => lo + Math.random() * (hi - lo)
+const lengths: Record<string, number> = {
+  click: 0.16,
+  hover: 0.11,
+  select: 0.4,
+  error: 0.45,
+  draw: 0.28,
+  'play-card': 0.26,
+  'turn-end': 0.52,
+  start: 0.89,
+  victory: 1.55,
+  defeat: 1.18,
+  evolve: 1.08,
+}
+
+export function renderCue(key: string, rate: number) {
+  const data = new Float32Array(Math.ceil(rate * (lengths[key] ?? 0.84)))
+  function layer(start: number, duration: number, sample: (t: number, u: number) => number) {
+    const first = Math.round(start * rate)
+    const count = Math.min(data.length - first, Math.ceil(duration * rate))
+    for (let i = 0; i < count; i++) {
+      const end = Math.min(1, (count - i) / (0.012 * rate))
+      data[first + i] = data[first + i]! + sample(i / rate, i / count) * end
+    }
+  }
+
+  // A damped loop of randomly excited string. Higher harmonics decay first.
+  function pluck(at: number, hz: number, volume: number, duration = 0.48) {
+    const size = Math.round(rate / (hz * between(0.995, 1.005)) - 0.5)
+    const line = new Float32Array(size)
+    let mean = 0
+    for (let i = 0; i < size; i++) {
+      line[i] = random()
+      mean += line[i]! / size
+    }
+    for (let i = 0; i < size; i++) line[i] = line[i]! - mean
+    let pos = 0,
+      previous = 0,
+      body = 0
+    layer(at, duration, (t, u) => {
+      const current = line[pos]!
+      line[pos] = 0.498 * (previous + current)
+      previous = current
+      pos = (pos + 1) % size
+      body += 0.34 * (current - body)
+      return volume * body * Math.min(1, t / 0.004) * Math.exp(-3.8 * u)
+    })
+  }
+  // Two moving low-pass filters give a soft band of air, paper or spray.
+  function air(at: number, duration: number, from: number, to: number, gain: number, attack = 0.16) {
+    let high = 0,
+      low = 0
+    const a = 1 - Math.exp((-tau * from) / rate),
+      b = 1 - Math.exp((-tau * to) / rate)
+    layer(at, duration, (_, u) => {
+      const cutoff = a + (b - a) * u
+      high += cutoff * (random() - high)
+      low += cutoff * 0.22 * (high - low)
+      const env = Math.min(1, u / attack) * Math.pow(1 - u, 1.6)
+      return (high - low) * gain * env
+    })
+  }
+  // Resonance of a hollow object, or a bubble when the pitch rises.
+  function pop(at: number, duration: number, from: number, to: number, gain: number) {
+    let phase = 0
+    layer(at, duration, (t, u) => {
+      phase += (tau * (to + (from - to) * Math.exp(-u * 5))) / rate
+      return gain * Math.sin(phase) * Math.min(1, t / 0.002) * Math.exp(-5 * u)
+    })
+  }
+  function tap(at: number, gain: number, hz = 315) {
+    const f = hz * between(0.93, 1.07)
+    air(at, 0.05, 2800, 600, gain * 0.45, 0.04)
+    pop(at, 0.086, f * 1.14, f, gain * 0.64)
+    pop(at, 0.048, f * 2.7, f * 2.5, gain * 0.18)
+  }
+  function melody(notes: number[], gap: number, gain = 0.62) {
+    notes.forEach((f, i) => pluck(i * gap + between(0, 0.009), f, gain * between(0.78, 1), 0.68))
+  }
+
+  const hit = IMPACT_MS / 1000
+  switch (key) {
+    case 'hover':
+      tap(0, 0.14, 540)
+      break
+    case 'click':
+      tap(0, 0.3)
+      break
+    case 'select':
+      tap(0, 0.2)
+      pluck(0.01, 440, 0.6, 0.36)
+      break
+    case 'error':
+      tap(0, 0.32, 250)
+      tap(0.105, 0.22, 195)
+      break
+    case 'play-card':
+      air(0, 0.15, 2350, 800, 0.36)
+      tap(0.085, 0.35, 180)
+      break
+    case 'draw':
+      air(0, 0.15, 820, 3200, 0.34, 0.45)
+      air(0.06, 0.19, 3400, 730, 0.25)
+      break
+    case 'attack-fire':
+      air(0, 0.52, 270, 1800, 1.45, 0.48)
+      air(hit - 0.04, 0.57, 1000, 145, 1.45, 0.12)
+      pop(hit, 0.36, 139, 56, 0.32)
+      for (let i = 0; i < 24; i++)
+        air(
+          between(0.1, 0.65),
+          between(0.014, 0.067),
+          between(2200, 6200),
+          760,
+          between(0.09, 0.34),
+          0.05,
+        )
+      break
+    case 'attack-water':
+      air(0, 0.38, 420, 2100, 0.75, 0.5)
+      air(hit - 0.02, 0.53, 3200, 550, 0.78)
+      for (let i = 0; i < 14; i++) {
+        const f = between(340, 1400)
+        pop(between(0.13, 0.62), between(0.04, 0.13), f, f * 1.72, between(0.04, 0.15))
+      }
+      break
+    case 'attack-grass':
+      for (let i = 0; i < 18; i++)
+        air(between(0, 0.51), between(0.08, 0.2), between(1000, 2900), 5300, 0.31, 0.38)
+      tap(hit, 0.32, 248)
+      pluck(hit + 0.055, 523, 0.38)
+      break
+    case 'attack-electric':
+      air(0, 0.3, 800, 5400, 0.62, 0.7)
+      for (let i = 0; i < 12; i++) air(between(0.1, 0.39), between(0.016, 0.052), 6400, 550, 0.45, 0.05)
+      pop(hit, 0.23, 226, 76, 0.38)
+      air(hit, 0.4, 1600, 120, 1.1, 0.04)
+      break
+    case 'attack-psychic':
+      air(0, 0.76, 290, 1730, 0.74, 0.36)
+      melody([330, 494, 659, 988, 1318], 0.066, 0.52)
+      pop(hit, 0.46, 295, 247, 0.16)
+      break
+    case 'attack-fighting':
+    case 'attack-normal':
+    case 'attack-neutral':
+      air(0, 0.32, 250, 1650, 1, 0.6)
+      tap(hit, 0.49, 203)
+      pop(hit, 0.35, 162, 54, 0.43)
+      air(hit, 0.3, 2200, 180, 1.2, 0.03)
+      for (let i = 0; i < 5; i++) tap(between(0.35, 0.55), 0.11, between(200, 510))
+      break
+    case 'damage':
+      tap(0, 0.38, 152)
+      break
+    case 'ko':
+      air(0, 0.38, 920, 140, 0.9)
+      tap(0.155, 0.32, 127)
+      break
+    case 'energy':
+      melody([392, 587], 0.065)
+      break
+    case 'heal':
+      melody([440, 554, 659], 0.085)
+      break
+    case 'evolve':
+      melody([294, 440, 587, 740, 880], 0.095)
+      break
+    case 'prize':
+      melody([659, 988], 0.09, 0.45)
+      break
+    case 'turn-end':
+      melody([392, 330], 0.1, 0.38)
+      break
+    case 'start':
+      melody([294, 370, 440, 587], 0.1)
+      break
+    case 'victory':
+      melody([294, 440, 587, 740, 659, 880, 1175], 0.146, 0.85)
+      break
+    case 'defeat':
+      melody([392, 330, 294, 262], 0.18, 0.5)
+      break
+  }
+
+  // Short, quiet room reflections soften the transients without a long echo.
+  for (const ms of [19, 37, 61]) {
+    const delay = Math.round((ms * rate) / 1000)
+    for (let i = delay; i < data.length; i++) data[i] = data[i]! + 0.11 * data[i - delay]!
+  }
+  return data
+}
 
 class SoundService {
-  private ctx: AudioContext | null = null
-  private masterGain: GainNode | null = null
+  private ctx?: AudioContext
+  private master?: GainNode
   private muted = false
-  private volume = 0.35
-  private lastPlayTimes: Record<string, number> = {}
+  private volume = 0.5
+  private last = new Map<string, number>()
+  private impactEnd = 0
 
-  private getCtx(): AudioContext | null {
-    if (typeof window === 'undefined') return null
+  private audio() {
+    if (typeof window === 'undefined') return
     if (!this.ctx) {
       try {
-        const Ctor = (window.AudioContext || (window as any).webkitAudioContext)
-        this.ctx = new Ctor()
-        this.masterGain = this.ctx.createGain()
-        this.masterGain.gain.value = this.volume
-        this.masterGain.connect(this.ctx.destination)
-      } catch (e) {
-        return null
+        const Ctor =
+          window.AudioContext ||
+          (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+        if (!Ctor) return
+        const ctx = new Ctor()
+        const master = ctx.createGain()
+        master.gain.value = this.volume
+        const limiter = ctx.createDynamicsCompressor()
+        limiter.threshold.value = -12
+        limiter.ratio.value = 5
+        master.connect(limiter).connect(ctx.destination)
+        this.ctx = ctx
+        this.master = master
+      } catch {
+        return
       }
     }
-    // Resume on user gesture (browsers suspend until interaction)
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {})
-    }
+    if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {})
     return this.ctx
   }
 
   play(key: string) {
     if (this.muted) return
-    const ctx = this.getCtx()
-    if (!ctx || !this.masterGain) return
-
-    // Throttle rapid-fire sounds (UI hover spam)
-    const throttleable = ['hover', 'click']
-    if (throttleable.includes(key)) {
-      const last = this.lastPlayTimes[key] || 0
-      if (ctx.currentTime - last < 0.06) return
-      this.lastPlayTimes[key] = ctx.currentTime
-    }
-
-    const out = this.masterGain
+    const ctx = this.audio()
+    if (!ctx || !this.master) return
     const now = ctx.currentTime
-
-    switch (key as SoundKey) {
-      case 'hover': this.tick(ctx, out, now, 1200, 0.04, 0.08); break
-      case 'click': this.tick(ctx, out, now, 800, 0.08, 0.12); break
-      case 'select': this.chord(ctx, out, now, [600, 900], 0.18, 0.18); break
-      case 'error': this.errorBzz(ctx, out, now); break
-
-      case 'draw': this.swoosh(ctx, out, now, 1600, 600, 0.18); break
-      case 'play-card': this.tick(ctx, out, now, 500, 0.12, 0.14); break
-      case 'energy': this.zap(ctx, out, now, 0.15, 'sine'); break
-
-      case 'attack-fire': this.fireCrackle(ctx, out, now); break
-      case 'attack-water': this.waterSplash(ctx, out, now); break
-      case 'attack-grass': this.grassRustle(ctx, out, now); break
-      case 'attack-electric': this.zap(ctx, out, now, 0.3, 'square'); break
-      case 'attack-psychic': this.psychicWobble(ctx, out, now); break
-      case 'attack-fighting': this.punch(ctx, out, now); break
-      case 'attack-normal': this.punch(ctx, out, now, 200); break
-
-      case 'damage': this.thud(ctx, out, now); break
-      case 'ko': this.koTone(ctx, out, now); break
-      case 'heal': this.heal(ctx, out, now); break
-
-      case 'evolve': this.evolveSparkle(ctx, out, now); break
-      case 'prize': this.prizeChime(ctx, out, now); break
-      case 'turn-end': this.chord(ctx, out, now, [330, 440], 0.25, 0.22); break
-
-      case 'start': this.fanfare(ctx, out, now, [440, 554, 659], 0.35); break
-      case 'victory': this.fanfare(ctx, out, now, [523, 659, 784, 1047], 0.5); break
-      case 'defeat': this.descendingTone(ctx, out, now); break
-    }
+    if (now - (this.last.get(key) ?? -1) < 0.06) return
+    this.last.set(key, now)
+    // Keep auto-draw and reward cues out of the attack's foreground.
+    if (key === 'draw' && now < this.impactEnd) return
+    if (key.startsWith('attack-')) this.impactEnd = now + IMPACT_MS / 1000 + 0.1
+    const offset: Record<string, number> = { ko: 0, prize: 0.13, victory: 0.35, defeat: 0.35 }
+    const start = key in offset && now < this.impactEnd ? this.impactEnd + offset[key]! : now
+    const samples = renderCue(key, ctx.sampleRate)
+    const buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate)
+    buffer.copyToChannel(samples, 0)
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    source.connect(this.master)
+    source.start(start)
   }
-
   playAttack(element: string) {
-    this.play(`attack-${element}`)
+    this.play('attack-' + element)
   }
-
-
-  // ===== Sound recipes =====
-
-  // Quick UI tick
-  private tick(ctx: AudioContext, out: GainNode, t: number, freq: number, dur: number, gain: number) {
-    const osc = ctx.createOscillator()
-    const g = ctx.createGain()
-    osc.type = 'sine'
-    osc.frequency.setValueAtTime(freq, t)
-    osc.frequency.exponentialRampToValueAtTime(freq * 0.6, t + dur)
-    g.gain.setValueAtTime(0, t)
-    g.gain.linearRampToValueAtTime(gain, t + 0.005)
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur)
-    osc.connect(g).connect(out)
-    osc.start(t); osc.stop(t + dur + 0.02)
-  }
-
-  private chord(ctx: AudioContext, out: GainNode, t: number, freqs: number[], dur: number, gain: number) {
-    freqs.forEach((f, i) => {
-      const osc = ctx.createOscillator()
-      const g = ctx.createGain()
-      osc.type = 'triangle'
-      osc.frequency.setValueAtTime(f, t)
-      g.gain.setValueAtTime(0, t)
-      g.gain.linearRampToValueAtTime(gain / freqs.length, t + 0.02 + i * 0.02)
-      g.gain.exponentialRampToValueAtTime(0.001, t + dur)
-      osc.connect(g).connect(out)
-      osc.start(t); osc.stop(t + dur + 0.05)
-    })
-  }
-
-  private errorBzz(ctx: AudioContext, out: GainNode, t: number) {
-    const osc = ctx.createOscillator()
-    const g = ctx.createGain()
-    osc.type = 'sawtooth'
-    osc.frequency.setValueAtTime(200, t)
-    osc.frequency.linearRampToValueAtTime(140, t + 0.18)
-    g.gain.setValueAtTime(0.18, t)
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.18)
-    osc.connect(g).connect(out)
-    osc.start(t); osc.stop(t + 0.2)
-  }
-
-  // Whoosh: filtered noise sweep
-  private swoosh(ctx: AudioContext, out: GainNode, t: number, fStart: number, fEnd: number, dur: number) {
-    const noise = this.makeNoise(ctx, dur + 0.05)
-    const filter = ctx.createBiquadFilter()
-    const g = ctx.createGain()
-    filter.type = 'bandpass'
-    filter.Q.value = 4
-    filter.frequency.setValueAtTime(fStart, t)
-    filter.frequency.exponentialRampToValueAtTime(fEnd, t + dur)
-    g.gain.setValueAtTime(0, t)
-    g.gain.linearRampToValueAtTime(0.4, t + 0.04)
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur)
-    noise.connect(filter).connect(g).connect(out)
-    noise.start(t); noise.stop(t + dur + 0.05)
-  }
-
-  // Electric zap: square wave with frequency modulation
-  private zap(ctx: AudioContext, out: GainNode, t: number, dur: number, type: OscillatorType = 'square') {
-    const osc = ctx.createOscillator()
-    const g = ctx.createGain()
-    osc.type = type
-    osc.frequency.setValueAtTime(800, t)
-    osc.frequency.linearRampToValueAtTime(2400, t + 0.04)
-    osc.frequency.linearRampToValueAtTime(1600, t + dur)
-    g.gain.setValueAtTime(0, t)
-    g.gain.linearRampToValueAtTime(0.22, t + 0.01)
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur)
-    osc.connect(g).connect(out)
-    osc.start(t); osc.stop(t + dur + 0.02)
-  }
-
-
-  // Fire: low-pass filtered noise crackle
-  private fireCrackle(ctx: AudioContext, out: GainNode, t: number) {
-    const noise = this.makeNoise(ctx, 0.4)
-    const filter = ctx.createBiquadFilter()
-    const g = ctx.createGain()
-    filter.type = 'lowpass'
-    filter.frequency.setValueAtTime(1200, t)
-    filter.frequency.exponentialRampToValueAtTime(400, t + 0.4)
-    filter.Q.value = 8
-    g.gain.setValueAtTime(0, t)
-    g.gain.linearRampToValueAtTime(0.5, t + 0.03)
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.4)
-    noise.connect(filter).connect(g).connect(out)
-    noise.start(t); noise.stop(t + 0.42)
-    // Add a low rumble
-    const osc = ctx.createOscillator()
-    const og = ctx.createGain()
-    osc.type = 'sawtooth'
-    osc.frequency.setValueAtTime(80, t)
-    og.gain.setValueAtTime(0.1, t)
-    og.gain.exponentialRampToValueAtTime(0.001, t + 0.3)
-    osc.connect(og).connect(out)
-    osc.start(t); osc.stop(t + 0.32)
-  }
-
-  // Water: bandpass swoosh + bubble pop
-  private waterSplash(ctx: AudioContext, out: GainNode, t: number) {
-    const noise = this.makeNoise(ctx, 0.4)
-    const filter = ctx.createBiquadFilter()
-    const g = ctx.createGain()
-    filter.type = 'bandpass'
-    filter.Q.value = 5
-    filter.frequency.setValueAtTime(2200, t)
-    filter.frequency.exponentialRampToValueAtTime(600, t + 0.35)
-    g.gain.setValueAtTime(0, t)
-    g.gain.linearRampToValueAtTime(0.5, t + 0.03)
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.35)
-    noise.connect(filter).connect(g).connect(out)
-    noise.start(t); noise.stop(t + 0.4)
-  }
-
-  // Grass: short rustle of mid-range noise
-  private grassRustle(ctx: AudioContext, out: GainNode, t: number) {
-    for (let i = 0; i < 3; i++) {
-      const start = t + i * 0.05
-      const noise = this.makeNoise(ctx, 0.15)
-      const filter = ctx.createBiquadFilter()
-      const g = ctx.createGain()
-      filter.type = 'highpass'
-      filter.frequency.value = 2000 + i * 400
-      g.gain.setValueAtTime(0, start)
-      g.gain.linearRampToValueAtTime(0.2, start + 0.01)
-      g.gain.exponentialRampToValueAtTime(0.001, start + 0.13)
-      noise.connect(filter).connect(g).connect(out)
-      noise.start(start); noise.stop(start + 0.15)
-    }
-  }
-
-  // Psychic: detuned wobbling sine pair
-  private psychicWobble(ctx: AudioContext, out: GainNode, t: number) {
-    const o1 = ctx.createOscillator()
-    const o2 = ctx.createOscillator()
-    const lfo = ctx.createOscillator()
-    const lfoGain = ctx.createGain()
-    const g = ctx.createGain()
-    o1.type = 'sine'; o2.type = 'sine'; lfo.type = 'sine'
-    o1.frequency.setValueAtTime(440, t)
-    o2.frequency.setValueAtTime(556, t) // detuned
-    lfo.frequency.setValueAtTime(8, t)
-    lfoGain.gain.value = 60
-    lfo.connect(lfoGain)
-    lfoGain.connect(o1.frequency)
-    lfoGain.connect(o2.frequency)
-    g.gain.setValueAtTime(0, t)
-    g.gain.linearRampToValueAtTime(0.18, t + 0.04)
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.45)
-    o1.connect(g); o2.connect(g); g.connect(out)
-    o1.start(t); o2.start(t); lfo.start(t)
-    o1.stop(t + 0.5); o2.stop(t + 0.5); lfo.stop(t + 0.5)
-  }
-
-  // Fighting / punch: short snare-like burst
-  private punch(ctx: AudioContext, out: GainNode, t: number, freq = 120) {
-    const osc = ctx.createOscillator()
-    const og = ctx.createGain()
-    osc.type = 'triangle'
-    osc.frequency.setValueAtTime(freq, t)
-    osc.frequency.exponentialRampToValueAtTime(40, t + 0.12)
-    og.gain.setValueAtTime(0.4, t)
-    og.gain.exponentialRampToValueAtTime(0.001, t + 0.12)
-    osc.connect(og).connect(out)
-    osc.start(t); osc.stop(t + 0.14)
-    // Crack burst
-    const noise = this.makeNoise(ctx, 0.08)
-    const ng = ctx.createGain()
-    const nf = ctx.createBiquadFilter()
-    nf.type = 'highpass'
-    nf.frequency.value = 1200
-    ng.gain.setValueAtTime(0.3, t)
-    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.08)
-    noise.connect(nf).connect(ng).connect(out)
-    noise.start(t); noise.stop(t + 0.08)
-  }
-
-
-  // Generic damage thud
-  private thud(ctx: AudioContext, out: GainNode, t: number) {
-    const osc = ctx.createOscillator()
-    const g = ctx.createGain()
-    osc.type = 'sine'
-    osc.frequency.setValueAtTime(180, t)
-    osc.frequency.exponentialRampToValueAtTime(60, t + 0.15)
-    g.gain.setValueAtTime(0.4, t)
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.18)
-    osc.connect(g).connect(out)
-    osc.start(t); osc.stop(t + 0.2)
-  }
-
-  // KO descending tone
-  private koTone(ctx: AudioContext, out: GainNode, t: number) {
-    const notes = [440, 392, 330, 262]
-    notes.forEach((f, i) => {
-      const osc = ctx.createOscillator()
-      const g = ctx.createGain()
-      const start = t + i * 0.09
-      osc.type = 'triangle'
-      osc.frequency.setValueAtTime(f, start)
-      g.gain.setValueAtTime(0, start)
-      g.gain.linearRampToValueAtTime(0.25, start + 0.02)
-      g.gain.exponentialRampToValueAtTime(0.001, start + 0.16)
-      osc.connect(g).connect(out)
-      osc.start(start); osc.stop(start + 0.18)
-    })
-  }
-
-  // Heal: ascending shimmer
-  private heal(ctx: AudioContext, out: GainNode, t: number) {
-    const notes = [523, 659, 784]
-    notes.forEach((f, i) => {
-      const osc = ctx.createOscillator()
-      const g = ctx.createGain()
-      const start = t + i * 0.06
-      osc.type = 'sine'
-      osc.frequency.setValueAtTime(f, start)
-      g.gain.setValueAtTime(0, start)
-      g.gain.linearRampToValueAtTime(0.18, start + 0.02)
-      g.gain.exponentialRampToValueAtTime(0.001, start + 0.22)
-      osc.connect(g).connect(out)
-      osc.start(start); osc.stop(start + 0.24)
-    })
-  }
-
-  // Evolution: rising sparkle arpeggio + shimmer
-  private evolveSparkle(ctx: AudioContext, out: GainNode, t: number) {
-    const notes = [523, 659, 784, 1047, 1318]
-    notes.forEach((f, i) => {
-      const osc = ctx.createOscillator()
-      const g = ctx.createGain()
-      const start = t + i * 0.05
-      osc.type = 'triangle'
-      osc.frequency.setValueAtTime(f, start)
-      g.gain.setValueAtTime(0, start)
-      g.gain.linearRampToValueAtTime(0.2, start + 0.02)
-      g.gain.exponentialRampToValueAtTime(0.001, start + 0.5)
-      osc.connect(g).connect(out)
-      osc.start(start); osc.stop(start + 0.55)
-    })
-    // Shimmery noise on top
-    const noise = this.makeNoise(ctx, 0.45)
-    const filter = ctx.createBiquadFilter()
-    const g = ctx.createGain()
-    filter.type = 'bandpass'
-    filter.frequency.value = 4000
-    filter.Q.value = 6
-    g.gain.setValueAtTime(0.08, t + 0.05)
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.45)
-    noise.connect(filter).connect(g).connect(out)
-    noise.start(t + 0.05); noise.stop(t + 0.5)
-  }
-
-  // Prize chime: bell-like
-  private prizeChime(ctx: AudioContext, out: GainNode, t: number) {
-    const osc = ctx.createOscillator()
-    const osc2 = ctx.createOscillator()
-    const g = ctx.createGain()
-    osc.type = 'sine'; osc2.type = 'sine'
-    osc.frequency.setValueAtTime(880, t)
-    osc2.frequency.setValueAtTime(1320, t) // perfect 5th
-    g.gain.setValueAtTime(0.25, t)
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.6)
-    osc.connect(g); osc2.connect(g); g.connect(out)
-    osc.start(t); osc2.start(t); osc.stop(t + 0.65); osc2.stop(t + 0.65)
-  }
-
-  // Fanfare: ascending notes
-  private fanfare(ctx: AudioContext, out: GainNode, t: number, notes: number[], dur: number) {
-    notes.forEach((f, i) => {
-      const osc = ctx.createOscillator()
-      const g = ctx.createGain()
-      const start = t + i * (dur / notes.length / 1.5)
-      osc.type = 'triangle'
-      osc.frequency.setValueAtTime(f, start)
-      g.gain.setValueAtTime(0, start)
-      g.gain.linearRampToValueAtTime(0.22, start + 0.04)
-      g.gain.exponentialRampToValueAtTime(0.001, start + dur * 0.6)
-      osc.connect(g).connect(out)
-      osc.start(start); osc.stop(start + dur * 0.7)
-    })
-  }
-
-  // Defeat: descending sad tone
-  private descendingTone(ctx: AudioContext, out: GainNode, t: number) {
-    const osc = ctx.createOscillator()
-    const g = ctx.createGain()
-    osc.type = 'sine'
-    osc.frequency.setValueAtTime(523, t)
-    osc.frequency.exponentialRampToValueAtTime(196, t + 0.8)
-    g.gain.setValueAtTime(0, t)
-    g.gain.linearRampToValueAtTime(0.25, t + 0.05)
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.85)
-    osc.connect(g).connect(out)
-    osc.start(t); osc.stop(t + 0.9)
-  }
-
-
-  // Build a noise buffer source
-  private makeNoise(ctx: AudioContext, duration: number): AudioBufferSourceNode {
-    const sampleRate = ctx.sampleRate
-    const buffer = ctx.createBuffer(1, sampleRate * duration, sampleRate)
-    const data = buffer.getChannelData(0)
-    for (let i = 0; i < data.length; i++) {
-      data[i] = Math.random() * 2 - 1
-    }
-    const src = ctx.createBufferSource()
-    src.buffer = buffer
-    return src
-  }
-
   toggleMute() {
     this.muted = !this.muted
+    this.updateVolume()
     return this.muted
   }
-
   isMuted() {
     return this.muted
   }
-
   setVolume(v: number) {
     this.volume = Math.max(0, Math.min(1, v))
-    if (this.masterGain) this.masterGain.gain.value = this.volume
+    this.updateVolume()
+  }
+  private updateVolume() {
+    if (this.master && this.ctx)
+      this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.008)
   }
 }
-
 export const soundService = new SoundService()

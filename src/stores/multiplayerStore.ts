@@ -140,14 +140,7 @@ export const useMultiplayerStore = defineStore('multiplayer', () => {
 
       case 'VFX_TRIGGER':
         if (isGuest.value) {
-          gameStore.activeVfx = {
-            type: msg.payload.type as any,
-            target: msg.payload.target as any,
-            timestamp: msg.payload.timestamp
-          }
-          setTimeout(() => {
-            gameStore.activeVfx = null
-          }, 1000)
+          gameStore.triggerVfx(msg.payload.type, msg.payload.target, msg.payload.damage ?? 0)
         }
         break
 
