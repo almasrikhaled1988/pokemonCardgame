@@ -158,8 +158,8 @@ function getLobbyUrl(): string {
   if (loc.protocol === 'https:') {
     return `wss://${loc.host}/ws`
   }
-  // In development (HTTP): connect directly to lobby server on port 3001
-  return `ws://${loc.hostname}:3001`
+  // In development (HTTP): connect directly to lobby server on port 3002
+  return `ws://${loc.hostname}:3002`
 }
 
 onMounted(() => {

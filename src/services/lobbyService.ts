@@ -35,7 +35,7 @@ export class LobbyService {
 
   /**
    * Connect to the lobby WebSocket server.
-   * URL should be like ws://localhost:3001 or wss://yourdomain.com/ws
+   * URL should be like ws://localhost:3002 or wss://yourdomain.com/ws
    */
   connect(url: string): void {
     this.url = url

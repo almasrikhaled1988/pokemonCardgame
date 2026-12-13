@@ -1,6 +1,6 @@
 const { WebSocketServer } = require('ws')
 
-const PORT = process.env.PORT || 3001
+const PORT = process.env.PORT || 3002
 const wss = new WebSocketServer({ port: PORT, host: '0.0.0.0' })
 
 // Room storage: Map<roomCode, { host, hostName, element, createdAt }>
